@@ -1,13 +1,10 @@
 use {
-    asynk_strim::{Yielder, stream_fn},
-    core::{convert::Infallible, error::Error, time::Duration},
-    datastar::{
-        prelude::PatchElements,
-        warp::{ReadSignals, read_signals},
-    },
+    asynk_strim::stream_fn,
+    core::{error::Error, time::Duration},
+    datastar::warp::{sse, read_signals, ReadSignals},
     serde::Deserialize,
     tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt},
-    warp::{Filter, filters::sse::Event},
+    warp::Filter,
 };
 
 #[tokio::main]
@@ -28,18 +25,15 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .and(warp::get())
         .and(read_signals::<Signals>())
         .map(|ReadSignals(signals): ReadSignals<Signals>| {
-            let stream = stream_fn(
-                move |mut yielder: Yielder<Result<Event, Infallible>>| async move {
-                    for i in 0..MESSAGE.len() {
-                        let elements = format!("<div id='message'>{}</div>", &MESSAGE[0..i + 1]);
-                        let patch = PatchElements::new(elements);
-                        let sse_event = patch.write_as_warp_sse_event();
+            let stream = stream_fn(move |yielder| async move {
+                let mut sse = sse(yielder);
 
-                        yielder.yield_item(Ok(sse_event)).await;
-                        tokio::time::sleep(Duration::from_millis(signals.delay)).await;
-                    }
-                },
-            );
+                for i in 0..MESSAGE.len() {
+                    let html = format!("<div id='message'>{}</div>", &MESSAGE[0..i + 1]);
+                    let _ = sse.patch_elements(html).await;
+                    tokio::time::sleep(Duration::from_millis(signals.delay)).await;
+                }
+            });
             warp::sse::reply(warp::sse::keep_alive().stream(stream))
         });
 

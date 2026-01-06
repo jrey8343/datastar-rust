@@ -1,12 +1,12 @@
 use {
-    asynk_strim::{Yielder, stream_fn},
+    asynk_strim::stream_fn,
     axum::{
         Router,
-        response::{Html, IntoResponse, Sse, sse::Event},
+        response::{Html, IntoResponse, Sse},
         routing::get,
     },
-    core::{convert::Infallible, error::Error, time::Duration},
-    datastar::{axum::ReadSignals, prelude::PatchElements},
+    core::{error::Error, time::Duration},
+    datastar::axum::{sse, ReadSignals},
     serde::Deserialize,
     tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt},
 };
@@ -49,17 +49,13 @@ pub struct Signals {
 }
 
 async fn hello_world(ReadSignals(signals): ReadSignals<Signals>) -> impl IntoResponse {
-    Sse::new(stream_fn(
-        move |mut yielder: Yielder<Result<Event, Infallible>>| async move {
-            for i in 0..MESSAGE.len() {
-                let elements = format!("<div id='message'>{}</div>", &MESSAGE[0..i + 1]);
-                let patch = PatchElements::new(elements);
-                let sse_event = patch.write_as_axum_sse_event();
+    Sse::new(stream_fn(move |yielder| async move {
+        let mut sse = sse(yielder);
 
-                yielder.yield_item(Ok(sse_event)).await;
-
-                tokio::time::sleep(Duration::from_millis(signals.delay)).await;
-            }
-        },
-    ))
+        for i in 0..MESSAGE.len() {
+            let html = format!("<div id='message'>{}</div>", &MESSAGE[0..i + 1]);
+            let _ = sse.patch_elements(html).await;
+            tokio::time::sleep(Duration::from_millis(signals.delay)).await;
+        }
+    }))
 }

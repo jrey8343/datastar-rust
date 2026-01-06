@@ -13,6 +13,7 @@ pub mod warp;
 pub mod execute_script;
 pub mod patch_elements;
 pub mod patch_signals;
+pub mod sse;
 
 #[doc = include_str!("../README.md")]
 #[cfg(doctest)]
@@ -26,6 +27,7 @@ pub mod prelude {
     pub use crate::{
         DatastarEvent, consts::ElementPatchMode, execute_script::ExecuteScript,
         patch_elements::PatchElements, patch_signals::PatchSignals,
+        sse::{ServerSentEventGenerator, SseYielder},
     };
 }
 

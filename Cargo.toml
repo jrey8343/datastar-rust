@@ -26,6 +26,7 @@ http2 = []
 rocket = ["dep:rocket"]
 tracing = ["dep:tracing"]
 warp = ["dep:warp", "dep:serde", "dep:serde_json", "dep:serde_urlencoded", "dep:bytes"]
+asynk-strim = ["dep:asynk-strim"]
 
 [dependencies]
 axum = { version = "0.8.4", default-features = false, optional = true, features = [
@@ -45,6 +46,7 @@ tracing = { version = "0.1.41", optional = true }
 warp = { version = "0.4.2", default-features = false, optional = true, features = ["server"] }
 serde_urlencoded = { version = "0.7", optional = true }
 bytes = { version = "1", optional = true }
+asynk-strim = { version = "0.1", optional = true }
 
 [dev-dependencies]
 asynk-strim = { version = "0.1" }
@@ -106,7 +108,7 @@ lto = "thin"
 
 [[example]]
 name = "axum-hello"
-required-features = ["axum", "tracing"]
+required-features = ["axum", "tracing", "asynk-strim"]
 
 [[example]]
 name = "axum-live-reload"
@@ -114,7 +116,7 @@ required-features = ["axum", "tracing"]
 
 [[example]]
 name = "axum-activity-feed"
-required-features = ["axum", "tracing"]
+required-features = ["axum", "tracing", "asynk-strim"]
 
 [[example]]
 name = "axum-test-suite"
@@ -130,11 +132,11 @@ required-features = ["rocket"]
 
 [[example]]
 name = "warp-hello"
-required-features = ["warp", "tracing"]
+required-features = ["warp", "tracing", "asynk-strim"]
 
 [[example]]
 name = "warp-activity-feed"
-required-features = ["warp", "tracing"]
+required-features = ["warp", "tracing", "asynk-strim"]
 
 [[example]]
 name = "warp-test-suite"

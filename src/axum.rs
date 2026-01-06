@@ -2,8 +2,10 @@
 
 use {
     crate::{
+        DatastarEvent,
         consts::{self, DATASTAR_REQ_HEADER_STR},
-        prelude::{DatastarEvent, ExecuteScript, PatchElements, PatchSignals},
+        prelude::{ExecuteScript, PatchElements, PatchSignals},
+        sse::{ServerSentEventGenerator, SseYielder},
     },
     axum::{
         Json,
@@ -12,9 +14,62 @@ use {
         http::{self},
         response::{IntoResponse, Response, sse::Event},
     },
+    core::convert::Infallible,
     serde::{Deserialize, de::DeserializeOwned},
     std::fmt::Write,
 };
+
+#[cfg(feature = "asynk-strim")]
+use asynk_strim::Yielder;
+
+/// Wrapper around [`asynk_strim::Yielder`] for Axum SSE streams.
+///
+/// This type implements [`SseYielder`] to enable the ergonomic
+/// [`ServerSentEventGenerator`] API with Axum.
+#[cfg(feature = "asynk-strim")]
+pub struct AxumYielder(pub Yielder<Result<Event, Infallible>>);
+
+#[cfg(feature = "asynk-strim")]
+impl core::fmt::Debug for AxumYielder {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("AxumYielder").finish_non_exhaustive()
+    }
+}
+
+#[cfg(feature = "asynk-strim")]
+impl SseYielder for AxumYielder {
+    type Error = Infallible;
+
+    async fn yield_event(&mut self, event: DatastarEvent) -> Result<(), Self::Error> {
+        self.0.yield_item(Ok(event.write_as_axum_sse_event())).await;
+        Ok(())
+    }
+}
+
+/// Create a [`ServerSentEventGenerator`] from an Axum yielder.
+///
+/// This is the recommended way to create SSE responses with Axum:
+///
+/// # Example
+///
+/// ```rust,ignore
+/// use axum::response::{Sse, sse::Event};
+/// use asynk_strim::stream_fn;
+/// use datastar::axum::{sse, ReadSignals};
+///
+/// async fn handler(ReadSignals(signals): ReadSignals<Signals>) -> impl IntoResponse {
+///     Sse::new(stream_fn(move |yielder| async move {
+///         let mut sse = sse(yielder);
+///
+///         sse.patch_elements("<div id='msg'>Hello</div>").await;
+///         sse.patch_signals(r#"{"count": 1}"#).await;
+///     }))
+/// }
+/// ```
+#[cfg(feature = "asynk-strim")]
+pub fn sse(yielder: Yielder<Result<Event, Infallible>>) -> ServerSentEventGenerator<AxumYielder> {
+    ServerSentEventGenerator::new(AxumYielder(yielder))
+}
 
 impl PatchElements {
     /// Write this [`PatchElements`] into an Axum SSE [`Event`].

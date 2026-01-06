@@ -2,8 +2,10 @@
 
 use {
     crate::{
+        DatastarEvent,
         consts::{self, DATASTAR_REQ_HEADER_STR},
-        prelude::{DatastarEvent, ExecuteScript, PatchElements, PatchSignals},
+        prelude::{ExecuteScript, PatchElements, PatchSignals},
+        sse::{ServerSentEventGenerator, SseYielder},
     },
     bytes::Bytes,
     serde::{Deserialize, de::DeserializeOwned},
@@ -14,6 +16,61 @@ use {
         http::{Method, StatusCode},
     },
 };
+
+#[cfg(feature = "asynk-strim")]
+use asynk_strim::Yielder;
+
+/// Wrapper around [`asynk_strim::Yielder`] for Warp SSE streams.
+///
+/// This type implements [`SseYielder`] to enable the ergonomic
+/// [`ServerSentEventGenerator`] API with Warp.
+#[cfg(feature = "asynk-strim")]
+pub struct WarpYielder(pub Yielder<Result<Event, Infallible>>);
+
+#[cfg(feature = "asynk-strim")]
+impl core::fmt::Debug for WarpYielder {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("WarpYielder").finish_non_exhaustive()
+    }
+}
+
+#[cfg(feature = "asynk-strim")]
+impl SseYielder for WarpYielder {
+    type Error = Infallible;
+
+    async fn yield_event(&mut self, event: DatastarEvent) -> Result<(), Self::Error> {
+        self.0.yield_item(Ok(event.write_as_warp_sse_event())).await;
+        Ok(())
+    }
+}
+
+/// Create a [`ServerSentEventGenerator`] from a Warp yielder.
+///
+/// This is the recommended way to create SSE responses with Warp:
+///
+/// # Example
+///
+/// ```rust,ignore
+/// use asynk_strim::stream_fn;
+/// use datastar::warp::{sse, read_signals, ReadSignals};
+///
+/// let route = warp::path("hello")
+///     .and(warp::get())
+///     .and(read_signals::<Signals>())
+///     .map(|ReadSignals(signals): ReadSignals<Signals>| {
+///         let stream = stream_fn(move |yielder| async move {
+///             let mut sse = sse(yielder);
+///
+///             sse.patch_elements("<div id='msg'>Hello</div>").await;
+///             sse.patch_signals(r#"{"count": 1}"#).await;
+///         });
+///         warp::sse::reply(warp::sse::keep_alive().stream(stream))
+///     });
+/// ```
+#[cfg(feature = "asynk-strim")]
+pub fn sse(yielder: Yielder<Result<Event, Infallible>>) -> ServerSentEventGenerator<WarpYielder> {
+    ServerSentEventGenerator::new(WarpYielder(yielder))
+}
 
 impl PatchElements {
     /// Write this [`PatchElements`] into a Warp SSE [`Event`].
